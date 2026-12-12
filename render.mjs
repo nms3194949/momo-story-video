@@ -22,13 +22,18 @@ const data = loadData();
 if (!/^\d{4}-\d{2}-\d{2}$/.test(data.postDate)) throw new Error('postDate 格式錯誤');
 writeFileSync('story.html', renderHtml(data, { anim: true }));
 
-// ffmpeg：影像從 stdin 讀 JPEG，再加一軌無聲 AAC（IG 對影片限動比較保險）
+// 音效：依燈號選三種氛圍之一（偏低/一般＝平穩、升高＝張力、高度/極端＝強烈共振）
+const MOOD = { low: 'calm', mid: 'calm', elevated: 'tension', high: 'intense', extreme: 'intense' }[data.level] || 'calm';
+const audioArgs = process.env.NO_SOUND ? ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'] : ['-i', `audio/${MOOD}.m4a`];
+console.log('音效：', process.env.NO_SOUND ? '無聲' : MOOD);
+
+// ffmpeg：影像從 stdin 讀 JPEG，音軌用上面選好的音效
 const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error',
   '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
-  '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo',
+  ...audioArgs,
   '-map', '0:v', '-map', '1:a', '-shortest',
   '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-r', String(FPS),
-  '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', TMP], { stdio: ['pipe', 'inherit', 'inherit'] });
+  '-c:a', 'aac', '-b:a', '160k', '-af', 'afade=t=out:st=8.4:d=0.6', '-movflags', '+faststart', TMP], { stdio: ['pipe', 'inherit', 'inherit'] });
 const ffDone = new Promise((res, rej) => ff.on('close', c => c === 0 ? res() : rej(new Error('ffmpeg exit ' + c))));
 
 const t0 = Date.now();
