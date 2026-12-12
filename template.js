@@ -25,10 +25,10 @@ export function renderHtml(d, opts = {}) {
   const [y, m, day] = String(d.postDate).split('-');
 
   // ---- 六角共振網 ----
-  const W = 888, H = 640, CX = 444, CY = 320, R = 210;
+  const W = 888, H = 720, CX = 444, CY = 360, R = 210;
   const assets = (d.assets || []).slice(0, 6).map((a, i) => {
     const ang = (i * 60 - 90) * Math.PI / 180;
-    return { name: a.name, v: Number(a.d) || 0, x: CX + R * Math.cos(ang), y: CY + R * Math.sin(ang), i };
+    return { name: a.name, v: Number(a.d) || 0, r5: (typeof a.r5 === 'number' ? a.r5 : null), x: CX + R * Math.cos(ang), y: CY + R * Math.sin(ang), i };
   });
   let lines = '';
   for (let i = 0; i < assets.length; i++) for (let j = i + 1; j < assets.length; j++) {
@@ -40,17 +40,23 @@ export function renderHtml(d, opts = {}) {
     lines += `<line class="ln" data-hot="${hot}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" ${st}/>`;
   }
   let nodes = '';
+  const pct = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(1) + '%';
   for (const a of assets) {
-    let fill = '#14171c', stroke = '#2a2e35', txt = '#5d636d', r = 40, glow = '';
-    if (a.v >= 1) { fill = c; stroke = c; txt = '#0b0d10'; r = 48; glow = `<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="72" fill="${c}" fill-opacity="0.18"/>`; }
-    else if (a.v > 0) { fill = '#1c1f25'; stroke = '#f2efe8'; txt = '#f2efe8'; r = 42; }
+    // 圓點裡＝近 5 日漲跌；外框粗細／發光＝下跌強度
+    const hasR = typeof a.r5 === 'number';
+    let fill = '#14171c', stroke = '#3a3f47', txt = '#8a8f98', r = 46, glow = '', sw = 2, so = 1;
+    if (a.v >= 1) { fill = c; stroke = c; txt = '#0b0d10'; r = 54; sw = 4; glow = `<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="78" fill="${c}" fill-opacity="0.18"/>`; }
+    else if (a.v > 0) { fill = '#1c1f25'; stroke = c; txt = '#f2efe8'; r = 48; sw = 2 + a.v * 3; so = 0.45 + a.v * 0.5; }
     const top = a.i === 0, bottom = a.i === 3, left = a.i === 4 || a.i === 5;
-    let lx = a.x, ly = a.y, anchor = 'middle';
-    if (top) ly = a.y - r - 26; else if (bottom) ly = a.y + r + 50;
-    else { lx = left ? a.x - r - 22 : a.x + r + 22; ly = a.y + 11; anchor = left ? 'end' : 'start'; }
-    nodes += `<g class="nd" data-x="${a.x.toFixed(1)}" data-y="${a.y.toFixed(1)}" data-hot="${a.v >= 1 ? 1 : 0}" data-v="${a.v}">${glow.replace('<circle ', '<circle class="glow" ')}<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="3"/>
-      <text x="${a.x.toFixed(1)}" y="${(a.y + 9).toFixed(1)}" text-anchor="middle" class="m" font-weight="700" font-size="25" fill="${txt}" class="m nv">${a.v.toFixed(2)}</text>
-      <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" class="t" font-weight="700" font-size="32" fill="${a.v >= 1 ? c : '#f2efe8'}">${esc(a.name)}</text></g>`;
+    let lx = a.x, ly = a.y, anchor = 'middle', ly2;
+    if (top) { ly = a.y - r - 52; ly2 = ly + 30; }
+    else if (bottom) { ly = a.y + r + 42; ly2 = ly + 30; }
+    else { lx = left ? a.x - r - 20 : a.x + r + 20; ly = a.y - 2; ly2 = a.y + 28; anchor = left ? 'end' : 'start'; }
+    const inner = hasR ? pct(a.r5) : a.v.toFixed(2);
+    nodes += `<g class="nd" data-x="${a.x.toFixed(1)}" data-y="${a.y.toFixed(1)}" data-hot="${a.v >= 1 ? 1 : 0}" data-v="${a.v}" data-r5="${hasR ? a.r5 : ''}">${glow.replace('<circle ', '<circle class="glow" ')}<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-opacity="${so.toFixed(2)}" stroke-width="${sw.toFixed(1)}"/>
+      <text x="${a.x.toFixed(1)}" y="${(a.y + 8).toFixed(1)}" text-anchor="middle" font-weight="700" font-size="${inner.length > 5 ? 21 : 24}" fill="${txt}" class="m nv">${inner}</text>
+      <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" class="t" font-weight="700" font-size="31" fill="${a.v >= 1 ? c : '#f2efe8'}">${esc(a.name)}</text>
+      <text x="${lx.toFixed(1)}" y="${ly2.toFixed(1)}" text-anchor="${anchor}" class="m" font-size="20" fill="${a.v >= 1 ? c : '#8a8f98'}">強度 ${a.v.toFixed(2)}</text></g>`;
   }
   const RR = 116, circ = 2 * Math.PI * RR, dash = (mri / 100) * circ;
   const center = `<g id="rip"></g>
@@ -60,7 +66,7 @@ export function renderHtml(d, opts = {}) {
     <circle id="arc" cx="${CX}" cy="${CY}" r="${RR}" fill="none" stroke="${c}" stroke-width="16" stroke-linecap="round"
       stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${CX} ${CY})"/>
     <text x="${CX}" y="${CY - 62}" text-anchor="middle" class="m" font-weight="700" font-size="22" letter-spacing="6" fill="#8a8f98">MRI</text>
-    <text id="num" x="${CX}" y="${CY + 40}" text-anchor="middle" class="m" font-weight="800" font-size="112" letter-spacing="-4" fill="#f2efe8">${mriInt}</text>
+    <text id="num" x="${CX}" y="${CY + 40}" text-anchor="middle" class="m" font-weight="800" font-size="92" letter-spacing="-4" fill="#f2efe8">${mri.toFixed(1)}</text>
     <text x="${CX}" y="${CY + 78}" text-anchor="middle" class="m" font-size="22" fill="#8a8f98">/ 100</text>`;
   const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${lines}${center}${nodes}</svg>`;
 
@@ -126,18 +132,18 @@ svg .t{font-family:'Noto Sans TC',sans-serif}
   </div>
   <div class="foot" id="s-foot">
     <div>明哲MOMO｜MOMO雙贏策略<br>數據日 ${esc(d.dataDate)}</div>
-    <div style="text-align:right">連線越亮＝越同步下跌<br>市場觀察，非投資建議</div>
+    <div style="text-align:right">圓點＝近 5 日漲跌・外框＝下跌強度<br>市場觀察，非投資建議</div>
   </div>
 </div>${opts.anim ? animScript(d, { mri, c, CX, CY, RR, circ }) : ''}</body></html>`;
 }
 
 export const SAMPLE = {
-  postDate: '2026-12-09', weekday: 'WED', dataDate: '2026-12-07',
-  mri: 68.3, delta: 51.0, label: '共振升高', level: 'elevated',
-  note: '台股出現壓力，資產連動正在升溫。',
+  postDate: '2026-12-12', weekday: 'SAT', dataDate: '2026-12-10',
+  mri: 83.8, delta: 20.4, label: '高度共振', level: 'high',
+  note: '美股、台股同步承壓，市場進入高度共振。',
   assets: [
-    { name: '美股', d: 0.839 }, { name: '台股', d: 1.234 }, { name: '歐股', d: 0 },
-    { name: '高收債', d: 0.107 }, { name: '公債', d: 0.485 }, { name: '黃金', d: 0 }
+    { name: '美股', d: 2.517, r5: -0.0482 }, { name: '台股', d: 1.644, r5: -0.0749 }, { name: '歐股', d: 0.22, r5: -0.0047 },
+    { name: '高收債', d: 0.592, r5: -0.0032 }, { name: '公債', d: 0, r5: 0.0103 }, { name: '黃金', d: 0.087, r5: -0.0062 }
   ]
 };
 
@@ -155,7 +161,7 @@ function animScript(d, k) {
   const lines=$$('.ln').map(l=>{const len=Math.hypot(l.x2.baseVal.value-l.x1.baseVal.value,l.y2.baseVal.value-l.y1.baseVal.value);
     const o=+l.getAttribute('stroke-opacity'); return {l,len,o,hot:+l.dataset.hot};});
   lines.forEach(L=>{L.l.setAttribute('stroke-dasharray',L.len+' '+L.len);});
-  const nodes=$$('.nd').map((g,i)=>({g,i,x:+g.dataset.x,y:+g.dataset.y,hot:+g.dataset.hot,v:+g.dataset.v,nv:g.querySelector('.nv'),glow:g.querySelector('.glow')}));
+  const nodes=$$('.nd').map((g,i)=>({g,i,x:+g.dataset.x,y:+g.dataset.y,hot:+g.dataset.hot,v:+g.dataset.v,r5:(g.dataset.r5===''?null:+g.dataset.r5),nv:g.querySelector('.nv'),glow:g.querySelector('.glow')}));
   const ns='http://www.w3.org/2000/svg';
   const rings=[0,1,2].map(()=>{const r=document.createElementNS(ns,'circle');r.setAttribute('cx',CX);r.setAttribute('cy',CY);
     r.setAttribute('fill','none');r.setAttribute('stroke',C);r.setAttribute('stroke-width','4');rip.appendChild(r);return r;});
@@ -171,12 +177,12 @@ function animScript(d, k) {
     // 中心：數字與圓環
     const p=eo(seg(t,0.4,2.2));
     arc.setAttribute('stroke-dasharray',(MRI/100*CIRC*p).toFixed(1)+' '+CIRC.toFixed(1));
-    num.textContent=Math.round(MRI*p);
+    num.textContent=(MRI*p).toFixed(1);
     // 節點彈出
     nodes.forEach(n=>{const q=seg(t,1.0+n.i*0.15,1.5+n.i*0.15);const s=q<=0?0:back(q);
       n.g.setAttribute('transform','translate('+n.x+' '+n.y+') scale('+s.toFixed(3)+') translate('+(-n.x)+' '+(-n.y)+')');
-      if(n.nv) n.nv.textContent=(n.v*eo(seg(t,1.0+n.i*0.15,2.2+n.i*0.15))).toFixed(2);
-      if(n.glow){const pul=t>2.6?0.5+0.5*Math.sin((t-2.6)*Math.PI*1.6):0;n.glow.setAttribute('r',(64+pul*16).toFixed(1));n.glow.setAttribute('fill-opacity',(0.12+pul*0.18).toFixed(3));}
+      if(n.nv){const k=eo(seg(t,1.0+n.i*0.15,2.2+n.i*0.15)); if(n.r5!==null){const x=n.r5*k; n.nv.textContent=(x>0?'+':x<0?'−':'')+Math.abs(x*100).toFixed(1)+'%';} else n.nv.textContent=(n.v*k).toFixed(2);}
+      if(n.glow){const pul=t>2.6?0.5+0.5*Math.sin((t-2.6)*Math.PI*1.6):0;n.glow.setAttribute('r',(70+pul*16).toFixed(1));n.glow.setAttribute('fill-opacity',(0.12+pul*0.18).toFixed(3));}
     });
     // 連線：淡線先、亮線後
     lines.forEach((L,i)=>{const st=L.hot===2?2.4:L.hot===1?2.0:1.8;const q=eo(seg(t,st+(i%6)*0.05,st+0.7+(i%6)*0.05));
