@@ -1,0 +1,37 @@
+name: MRI 限動動畫
+
+on:
+  repository_dispatch:
+    types: [render]          # GAS 每天早上觸發
+  workflow_dispatch:         # 手動測試
+    inputs:
+      data:
+        description: '限動資料 JSON（留空＝用範例，上傳到 2000-01-01）'
+        required: false
+        default: ''
+
+concurrency:
+  group: mri-story
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 安裝套件
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: 錄製並上傳
+        run: node render.mjs
+        env:
+          DATA: ${{ toJson(github.event.client_payload.data) }}
+          DATA_INPUT: ${{ github.event.inputs.data }}
+          WORKER_URL: https://story.momowinwin.com
+          RENDER_KEY: ${{ secrets.RENDER_KEY }}
