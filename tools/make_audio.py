@@ -1,6 +1,6 @@
-# 產生三種共振氛圍音效（9 秒，對齊動畫時間軸），全部自行合成，沒有版權問題
+# 產生三種共振氛圍音效（7 秒，對齊動畫時間軸），全部自行合成，沒有版權問題
 import numpy as np, subprocess, sys
-SR = 44100; DUR = 9.0; N = int(SR * DUR)
+SR = 44100; DUR = 7.0; N = int(SR * DUR)
 t = np.arange(N) / SR
 rng = np.random.default_rng(7)
 

@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { renderHtml, SAMPLE } from './template.js';
 
-const FPS = 30, DUR = 9.0, N = Math.round(FPS * DUR);
+const FPS = 30, DUR = 7.0, N = Math.round(FPS * DUR);
 const OUT = 'story.mp4', TMP = 'story.tmp.mp4';
 
 function loadData() {
@@ -33,7 +33,7 @@ const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error',
   ...audioArgs,
   '-map', '0:v', '-map', '1:a', '-shortest',
   '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-r', String(FPS),
-  '-c:a', 'aac', '-b:a', '160k', '-af', 'afade=t=out:st=8.4:d=0.6', '-movflags', '+faststart', TMP], { stdio: ['pipe', 'inherit', 'inherit'] });
+  '-c:a', 'aac', '-b:a', '160k', '-af', 'afade=t=out:st=6.4:d=0.6', '-movflags', '+faststart', TMP], { stdio: ['pipe', 'inherit', 'inherit'] });
 const ffDone = new Promise((res, rej) => ff.on('close', c => c === 0 ? res() : rej(new Error('ffmpeg exit ' + c))));
 
 const t0 = Date.now();
