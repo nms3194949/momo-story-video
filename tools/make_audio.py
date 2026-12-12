@@ -56,6 +56,18 @@ def common(vol_ticks, pop_f):
         s += blip(1.0 + i * 0.15 + 0.12, pop_f * (1 + 0.06 * i), pop_f * 0.55, 0.12, 0.28)
     return s
 
+BELL_TIMES = [5.0]   # 警鐘：第 5 秒敲一下，尾音慢慢消到結束（畫面頂部色條同步閃）
+
+def bell(start, f=740, vol=0.5, dec=1.6):
+    # 鐘聲：非整數倍泛音＋長尾音，敲擊瞬間加一點金屬噪音
+    i0 = int(start * SR); L = min(int(dec * 2.5 * SR), N - i0); x = np.arange(L) / SR
+    s = np.zeros(L)
+    for ratio, amp, d in [(1.0, 1.0, dec), (2.0, 0.6, dec * 0.7), (2.4, 0.45, dec * 0.6), (3.0, 0.35, dec * 0.5),
+                          (4.2, 0.25, dec * 0.35), (5.4, 0.15, dec * 0.25)]:
+        s += amp * np.sin(2 * np.pi * f * ratio * x + 0.3 * np.sin(2 * np.pi * 5 * x)) * np.exp(-x / d)
+    s += rng.standard_normal(L) * np.exp(-x / 0.01) * 0.4
+    out = np.zeros(N); out[i0:i0 + L] = s * vol / 2.8; return out
+
 def calm():
     s = common(0.05, 720)
     s += pad([220, 277.18, 329.63, 440], 0.16)              # A 大調，安穩
@@ -74,16 +86,27 @@ def tension():
 
 def intense():
     s = common(0.07, 520)
-    s += pad([55, 110], 0.3, beat=1.6)                      # 低頻共振轟鳴
-    s += pad([164.8, 233.1], 0.12, beat=2.3)                # 不協和，壓迫感
-    for k in range(4):                                       # 心跳：咚咚
-        s += thump(2.2 + k * 1.8, 48, 0.55, 0.5) + thump(2.2 + k * 1.8 + 0.22, 48, 0.35, 0.45)
+    s += pad([55, 110], 0.3, beat=4.0)                      # 低頻共振轟鳴，拍頻加快到 4Hz
+    s += pad([164.8, 233.1], 0.12, beat=5.5)                # 不協和，壓迫感
+    # 心跳加速：每 0.9 秒一組「咚咚」（中間版本是 1.8 秒一下），對齊畫面上加快的波紋
+    k = 0
+    while 2.2 + k * 0.9 < DUR - 0.4:
+        st = 2.2 + k * 0.9
+        s += thump(st, 48, 0.6, 0.38) + thump(st + 0.18, 48, 0.38, 0.32)
+        k += 1
+    # 急促的細碎節奏（每 0.225 秒），從 2.2 秒到結束
+    k = 0
+    while 2.2 + k * 0.225 < DUR - 0.3:
+        s += blip(2.2 + k * 0.225, 5200, 4800, 0.025, 0.05 if k % 2 else 0.08)
+        k += 1
     s += noise_swell(1.8, 1.3, 0.35, 0.15)                   # 上升到亮線閃爍
-    s += thump(3.1, 40, 0.9, 1.2) + noise_swell(3.1, 0.05, 0.4) * 0  # 亮線瞬間的重擊
+    s += thump(3.1, 40, 0.9, 1.0)                            # 亮線瞬間的重擊
     hit = np.zeros(N); i0 = int(3.1 * SR); L = int(0.6 * SR)
     hit[i0:i0 + L] = lowpass(rng.standard_normal(L), 0.2) * np.exp(-np.arange(L) / SR / 0.12) * 0.5
     s += hit
     s += chime(3.7, [440, 466.2, 659.3], 0.16)
+    for bt in BELL_TIMES:                                    # 結尾前的警鐘
+        s += bell(bt, 740, 0.9, dec=3.2)
     return s
 
 for name, fn in [('calm', calm), ('tension', tension), ('intense', intense)]:

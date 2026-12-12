@@ -9,3 +9,11 @@ MRI 每日限動的動畫版產生器。
 設定：Settings → Secrets and variables → Actions → 新增 `RENDER_KEY`（跟 Worker 同一把）。
 
 手動測試：Actions → MRI 限動動畫 → Run workflow（留空用範例資料）。
+
+## 音效
+`audio/` 有三種自行合成的氛圍音效（`tools/make_audio.py` 產生），依燈號自動選：
+- `calm.m4a`：共振偏低、一般波動
+- `tension.m4a`：共振升高
+- `intense.m4a`：高度共振、歷史極端（心跳加快、第 5 秒警鐘；畫面波紋同步加快、警鐘時閃紅）
+
+想要無聲版：執行時加環境變數 `NO_SOUND=1`。

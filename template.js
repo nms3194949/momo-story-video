@@ -152,6 +152,7 @@ function animScript(d, k) {
   return `<script>
 (function(){
   const MRI=${k.mri}, CX=${k.CX}, CY=${k.CY}, RR=${k.RR}, CIRC=${k.circ}, C='${k.c}';
+  const FAST=${['high','extreme'].includes(d.level)}, RP=FAST?0.9:1.8; // 高度共振：波紋與脈動加快一倍，跟音效心跳同步
   const clamp=(x)=>Math.max(0,Math.min(1,x));
   const seg=(t,a,b)=>clamp((t-a)/(b-a));
   const eo=(x)=>1-Math.pow(1-x,3);
@@ -182,7 +183,7 @@ function animScript(d, k) {
     nodes.forEach(n=>{const q=seg(t,1.0+n.i*0.15,1.5+n.i*0.15);const s=q<=0?0:back(q);
       n.g.setAttribute('transform','translate('+n.x+' '+n.y+') scale('+s.toFixed(3)+') translate('+(-n.x)+' '+(-n.y)+')');
       if(n.nv){const k=eo(seg(t,1.0+n.i*0.15,2.2+n.i*0.15)); if(n.r5!==null){const x=n.r5*k; n.nv.textContent=(x>0?'+':x<0?'−':'')+Math.abs(x*100).toFixed(1)+'%';} else n.nv.textContent=(n.v*k).toFixed(2);}
-      if(n.glow){const pul=t>2.6?0.5+0.5*Math.sin((t-2.6)*Math.PI*1.6):0;n.glow.setAttribute('r',(70+pul*16).toFixed(1));n.glow.setAttribute('fill-opacity',(0.12+pul*0.18).toFixed(3));}
+      if(n.glow){const pul=t>2.6?0.5+0.5*Math.sin((t-2.6)*Math.PI*2/RP):0;n.glow.setAttribute('r',(70+pul*16).toFixed(1));n.glow.setAttribute('fill-opacity',(0.12+pul*0.18).toFixed(3));}
     });
     // 連線：淡線先、亮線後
     lines.forEach((L,i)=>{const st=L.hot===2?2.4:L.hot===1?2.0:1.8;const q=eo(seg(t,st+(i%6)*0.05,st+0.7+(i%6)*0.05));
@@ -190,14 +191,18 @@ function animScript(d, k) {
       if(L.hot===2){const f=seg(t,3.1,3.5)-seg(t,3.5,4.0);L.l.setAttribute('stroke-width',(7+f*6).toFixed(1));}
     });
     // 中心波紋（2.2 秒後，每 1.8 秒一圈）
-    rings.forEach((r,i)=>{const tt=t-2.2-i*0.6; if(tt<0){r.setAttribute('r',0);r.setAttribute('stroke-opacity',0);return;}
-      const ph=(tt%1.8)/1.8; r.setAttribute('r',(150+ph*170).toFixed(1)); r.setAttribute('stroke-opacity',((1-ph)*0.35).toFixed(3));});
+    rings.forEach((r,i)=>{const tt=t-2.2-i*RP/3; if(tt<0){r.setAttribute('r',0);r.setAttribute('stroke-opacity',0);return;}
+      const ph=(tt%RP)/RP; r.setAttribute('r',(150+ph*170).toFixed(1)); r.setAttribute('stroke-opacity',((1-ph)*0.35).toFixed(3));});
     // 文字區塊依序進場
     fade('#s-lab',3.2,3.9,t);
     $$('#s-ladder .step').forEach((s,i)=>{const on=ladderOn[i]&&seg(t,3.7,4.1)>0; s.setAttribute('style',on?ladderOn[i]:'');});
     fade('#s-note',4.1,4.8,t);
     fade('#s-cta',4.7,5.4,t);
     fade('#s-foot',5.1,5.8,t,10);
+    // 高度共振：第 5 秒一聲警鐘，頂部色條與背景同步閃一下，再跟著尾音慢慢退
+    if(FAST){const dt=t-5.0; const f=dt<0?0:Math.exp(-dt/0.9);
+      const bar=$('.bar'); bar.style.height=(12+f*28)+'px'; bar.style.boxShadow='0 0 '+(f*60)+'px '+C;
+      $('#glowlayer').style.opacity=Math.min(1,bgp+f*0.6);}
   };
   window.setT(0);
 })();
