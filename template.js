@@ -15,6 +15,7 @@ function esc(s) {
 }
 
 export function renderHtml(d, opts = {}) {
+  if (d && d.type === 'weekly') return renderWeeklyHtml(d, opts);
   const lv = LEVELS[d.level] || LEVELS.mid;
   const c = lv.color;
   const bg = lv.bg;
@@ -208,3 +209,172 @@ function animScript(d, k) {
 })();
 </script>`;
 }
+
+// =====================================================================
+// 週日版：MRI 本週回顧（d.type === 'weekly'）
+// d = { type:'weekly', postDate, weekday, range, days:[{label:'一', date, mri|null, level}], avg, prevAvg,
+//       max:{mri,label}, min:{mri,label}, level, label, note, assets:[{name, r5, d}] }
+// =====================================================================
+export function renderWeeklyHtml(d, opts = {}) {
+  const lv = LEVELS[d.level] || LEVELS.mid;
+  const c = lv.color, bg = lv.bg;
+  const [y, m, day] = String(d.postDate).split('-');
+  const f1 = (x) => (Number(x) || 0).toFixed(1);
+  const diff = (Number(d.avg) || 0) - (Number(d.prevAvg) || 0);
+  const diffTxt = (diff > 0 ? '+' : diff < 0 ? '−' : '±') + Math.abs(diff).toFixed(1);
+
+  // ---- 本週走勢圖 ----
+  const W = 888, H = 470, L = 90, R = 40, T = 60, B = 70;
+  const days = (d.days || []).slice(0, 5);
+  const xs = (i) => L + (W - L - R) * (i / 4);
+  const ys = (v) => T + (H - T - B) * (1 - v / 100);
+  const pts = days.map((p, i) => p.mri == null ? null : { x: xs(i), y: ys(p.mri), v: p.mri, lv: LEVELS[p.level] || LEVELS.mid });
+  const real = pts.filter(Boolean);
+  const path = real.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
+  const area = real.length ? path + ` L${real[real.length - 1].x.toFixed(1)} ${ys(0)} L${real[0].x.toFixed(1)} ${ys(0)} Z` : '';
+  let grid = '';
+  for (const g of [0, 25, 50, 75, 100]) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${ys(g)}" y2="${ys(g)}" stroke="#ffffff" stroke-opacity="${g === 0 ? 0.25 : 0.07}" stroke-width="2"/>
+      ${g % 50 === 0 ? `<text x="${L - 40}" y="${ys(g) + 8}" text-anchor="end" class="m" font-size="20" fill="#6b717b">${g}</text>` : ''}`;
+  }
+  if (d.prevAvg != null) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${ys(d.prevAvg)}" y2="${ys(d.prevAvg)}" stroke="#a3a8b0" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="8 8"/>
+      <text x="${W - R}" y="${ys(d.prevAvg) - 10}" text-anchor="end" class="t" font-size="20" fill="#a3a8b0">上週平均 ${f1(d.prevAvg)}</text>`;
+  }
+  let dots = '', xl = '';
+  days.forEach((p, i) => {
+    xl += `<text x="${xs(i)}" y="${H - 22}" text-anchor="middle" class="t" font-size="26" font-weight="700" fill="${p.mri == null ? '#4a4f57' : '#f2efe8'}">週${esc(p.label)}</text>`;
+    const q = pts[i];
+    if (!q) { dots += `<text x="${xs(i)}" y="${ys(50)}" text-anchor="middle" class="m" font-size="26" fill="#4a4f57">—</text>`; return; }
+    dots += `<g class="wd" data-i="${i}" data-x="${q.x.toFixed(1)}" data-y="${q.y.toFixed(1)}">
+      <circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="16" fill="${q.lv.color}" stroke="${bg}" stroke-width="5"/>
+      <text x="${q.x.toFixed(1)}" y="${(q.y - 30).toFixed(1)}" text-anchor="middle" class="m" font-weight="800" font-size="30" fill="${q.lv.color}">${f1(q.v)}</text></g>`;
+  });
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0.35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>
+    <clipPath id="reveal"><rect id="rv" x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
+    ${grid}<g clip-path="url(#reveal)"><path d="${area}" fill="url(#ag)"/><path id="wl" d="${path}" fill="none" stroke="${c}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/></g>
+    ${dots}${xl}</svg>`;
+
+  // ---- 六大資產本週漲跌（橫條） ----
+  const rs = (d.assets || []).map(a => (typeof a.r5 === 'number' ? a.r5 : 0));
+  const maxAbs = Math.max(0.01, ...rs.map(Math.abs));
+  const bars = (d.assets || []).map((a, i) => {
+    const r = rs[i], w = Math.abs(r) / maxAbs * 300, neg = r < 0;
+    const col = neg ? c : '#f2efe8';
+    const txt = (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r * 100).toFixed(1) + '%';
+    return `<div class="br"><div class="bn">${esc(a.name)}</div>
+      <div class="bt"><div class="bz"></div><div class="bb" data-w="${w.toFixed(1)}" style="${neg ? 'right:50%' : 'left:50%'};width:${w.toFixed(1)}px;background:${col}"></div></div>
+      <div class="bv mono" style="color:${col}">${txt}</div></div>`;
+  }).join('');
+
+  const html = `<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:1080px;height:1920px;background:${bg};color:#f2efe8;font-family:'Noto Sans TC',sans-serif;overflow:hidden}
+.mono{font-family:'JetBrains Mono',monospace}
+svg .m{font-family:'JetBrains Mono',monospace} svg .t{font-family:'Noto Sans TC',sans-serif}
+.wrap{position:relative;width:1080px;height:1920px;padding:240px 96px 260px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(180deg, ${bg} 0%, #0b0d10 100%)}
+#glowlayer{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%, ${c}30 0%, ${c}10 35%, transparent 65%);pointer-events:none}
+.wrap>*:not(#glowlayer):not(.bar){position:relative}
+.bar{position:absolute;left:0;right:0;top:0;height:12px;background:${c}}
+.head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #ffffff1a;padding-bottom:28px}
+.brand{font-size:26px;letter-spacing:6px;color:#a88a3d;font-weight:700}
+.sub{font-size:30px;color:#a3a8b0;font-weight:500;margin-top:8px}
+.date{font-size:72px;font-weight:800;line-height:1;text-align:right}
+.week{font-size:26px;color:#a3a8b0;letter-spacing:4px;text-align:right;margin-top:4px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tile{background:#ffffff0d;border-radius:20px;padding:18px 22px}
+.tk{font-size:24px;color:#a3a8b0}
+.tv{font-size:56px;font-weight:800;line-height:1.1;margin-top:4px}
+.ts{font-size:22px;color:#8a8f98;margin-top:2px}
+.sec{font-size:24px;letter-spacing:6px;color:#a3a8b0;margin-bottom:14px}
+.br{display:grid;grid-template-columns:120px 1fr 130px;align-items:center;gap:14px;height:40px}
+.bn{font-size:28px;font-weight:700}
+.bt{position:relative;height:22px}
+.bz{position:absolute;left:50%;top:-6px;bottom:-6px;width:2px;background:#ffffff33}
+.bb{position:absolute;top:0;height:22px;border-radius:6px}
+.bv{font-size:26px;font-weight:700;text-align:right}
+.note{font-size:44px;font-weight:700;line-height:1.4}
+.cta{display:flex;justify-content:space-between;align-items:center;border:2px solid #a88a3d;border-radius:24px;padding:20px 30px;background:#0b0d10b3}
+.cta-main{font-size:36px;font-weight:900}
+.cta-main b{color:#a88a3d}
+.cta-sub{font-size:22px;color:#8a8f98;margin-top:6px}
+.cta-arrow{font-size:44px;color:#a88a3d;font-weight:800}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;font-size:24px;color:#6b717b;line-height:1.5}
+</style></head>
+<body><div class="wrap" id="wrap">
+  <div id="glowlayer"></div>
+  <div class="bar"></div>
+  <div class="head" id="s-head">
+    <div><div class="brand mono">MOMO · MRI WEEKLY</div><div class="sub">本週市場共振回顧　${esc(d.range)}</div></div>
+    <div><div class="date mono">${esc(m)}.${esc(day)}</div><div class="week mono">${esc(y)} · ${esc(d.weekday)}</div></div>
+  </div>
+  <div id="s-chart">${svg}</div>
+  <div class="tiles" id="s-tiles">
+    <div class="tile"><div class="tk">本週平均</div><div class="tv mono" style="color:${c}" data-n="${d.avg}">${f1(d.avg)}</div><div class="ts mono">較上週 ${diffTxt}</div></div>
+    <div class="tile"><div class="tk">本週最高</div><div class="tv mono" data-n="${d.max && d.max.mri}">${f1(d.max && d.max.mri)}</div><div class="ts">${esc(d.max && d.max.label)}</div></div>
+    <div class="tile"><div class="tk">本週最低</div><div class="tv mono" data-n="${d.min && d.min.mri}">${f1(d.min && d.min.mri)}</div><div class="ts">${esc(d.min && d.min.label)}</div></div>
+  </div>
+  <div id="s-bars"><div class="sec mono">— 六大資產近 5 日漲跌</div>${bars}</div>
+  <div id="s-note"><div class="note">${esc(d.note)}</div></div>
+  <div class="cta" id="s-cta">
+    <div><div class="cta-main">看完整指數 → 回覆<b>「MRI」</b></div><div class="cta-sub mono">momowinwin.com/MOMO_FinSphere</div></div>
+    <div class="cta-arrow mono">↗</div>
+  </div>
+  <div class="foot" id="s-foot">
+    <div>明哲MOMO｜MOMO雙贏策略<br>數據至 ${esc(d.dataDate)}</div>
+    <div style="text-align:right">點的顏色＝當天燈號・虛線＝上週平均<br>市場觀察，非投資建議</div>
+  </div>
+</div>${opts.anim ? weeklyAnim(d) : ''}</body></html>`;
+  return html;
+}
+
+function weeklyAnim(d) {
+  return `<script>
+(function(){
+  const clamp=(x)=>Math.max(0,Math.min(1,x)), seg=(t,a,b)=>clamp((t-a)/(b-a)), eo=(x)=>1-Math.pow(1-x,3);
+  const back=(x)=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2);};
+  const $=(q)=>document.querySelector(q), $$=(q)=>[...document.querySelectorAll(q)];
+  const FAST=${['high','extreme'].includes(d.level)};
+  const rv=$('#rv'), W=+rv.getAttribute('width');
+  const dots=$$('.wd').map(g=>({g,i:+g.dataset.i,x:+g.dataset.x,y:+g.dataset.y}));
+  const tv=$$('.tv').map(e=>({e,n:+e.dataset.n}));
+  const bb=$$('.bb').map(e=>({e,w:+e.dataset.w}));
+  const fade=(id,a,b,t,dy)=>{const e=$(id);if(!e)return;const p=eo(seg(t,a,b));e.style.opacity=p;e.style.transform='translateY('+((1-p)*(dy||30))+'px)';};
+  window.setT=function(t){
+    $('#glowlayer').style.opacity=eo(seg(t,0,1.0));
+    fade('#s-head',0.1,0.6,t,-20);
+    // 走勢線由左往右畫出，點依序彈出
+    const p=eo(seg(t,0.5,2.3)); rv.setAttribute('width',(W*p).toFixed(1));
+    dots.forEach(o=>{const st=0.5+1.8*(o.x/W)-0.1; const q=seg(t,st,st+0.4); const s=q<=0?0:back(q);
+      o.g.setAttribute('transform','translate('+o.x+' '+o.y+') scale('+s.toFixed(3)+') translate('+(-o.x)+' '+(-o.y)+')');});
+    fade('#s-tiles',2.2,2.8,t);
+    tv.forEach(o=>{o.e.textContent=(o.n*eo(seg(t,2.2,3.2))).toFixed(1);});
+    fade('#s-bars',2.9,3.4,t);
+    bb.forEach((o,i)=>{o.e.style.width=(o.w*eo(seg(t,3.0+i*0.08,3.7+i*0.08))).toFixed(1)+'px';});
+    fade('#s-note',3.8,4.4,t);
+    fade('#s-cta',4.3,4.9,t);
+    fade('#s-foot',4.6,5.2,t,10);
+    if(FAST){const dt=t-5.0; const f=dt<0?0:Math.exp(-dt/0.9); const bar=$('.bar'); bar.style.height=(12+f*28)+'px'; bar.style.boxShadow='0 0 '+(f*60)+'px ${(LEVELS[d.level]||LEVELS.mid).color}';}
+  };
+  window.setT(0);
+})();
+</script>`;
+}
+
+export const SAMPLE_WEEKLY = {
+  type: 'weekly', postDate: '2026-12-13', weekday: 'SUN', dataDate: '2026-12-10', range: '12/07–12/10',
+  days: [
+    { label: '一', date: '2026-12-07', mri: 68.3, level: 'elevated' },
+    { label: '二', date: '2026-12-08', mri: 63.4, level: 'elevated' },
+    { label: '三', date: '2026-12-09', mri: 63.4, level: 'elevated' },
+    { label: '四', date: '2026-12-10', mri: 83.8, level: 'high' },
+    { label: '五', date: '2026-12-11', mri: null, level: null }
+  ],
+  avg: 69.7, prevAvg: 17.3, max: { mri: 83.8, label: '週四・高度共振' }, min: { mri: 63.4, label: '週二・共振升高' },
+  level: 'high', label: '高度共振', note: '共振比上週大幅升溫，週四高點 83.8。',
+  assets: SAMPLE.assets
+};
