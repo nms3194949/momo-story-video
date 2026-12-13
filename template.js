@@ -224,12 +224,13 @@ export function renderWeeklyHtml(d, opts = {}) {
   const diffTxt = (diff > 0 ? '+' : diff < 0 ? '−' : '±') + Math.abs(diff).toFixed(1);
 
   // ---- 本週走勢圖 ----
-  const W = 888, H = 470, L = 90, R = 40, T = 60, B = 70;
+  const W = 888, H = 470, L = 90, R = 64, T = 60, B = 70;
   const days = (d.days || []).slice(0, 5);
   const xs = (i) => L + (W - L - R) * (i / 4);
   const ys = (v) => T + (H - T - B) * (1 - v / 100);
   const pts = days.map((p, i) => p.mri == null ? null : { x: xs(i), y: ys(p.mri), v: p.mri, lv: LEVELS[p.level] || LEVELS.mid });
   const real = pts.filter(Boolean);
+  const lastReal = pts.reduce((a, p, i) => (p ? i : a), -1);
   const path = real.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
   const area = real.length ? path + ` L${real[real.length - 1].x.toFixed(1)} ${ys(0)} L${real[0].x.toFixed(1)} ${ys(0)} Z` : '';
   let grid = '';
@@ -243,9 +244,26 @@ export function renderWeeklyHtml(d, opts = {}) {
   }
   let dots = '', xl = '';
   days.forEach((p, i) => {
-    xl += `<text x="${xs(i)}" y="${H - 22}" text-anchor="middle" class="t" font-size="26" font-weight="700" fill="${p.mri == null ? '#4a4f57' : '#f2efe8'}">週${esc(p.label)}</text>`;
+    xl += `<text x="${xs(i)}" y="${H - 22}" text-anchor="middle" class="t" font-size="26" font-weight="700" fill="${p.mri != null ? '#f2efe8' : (i > lastReal ? '#a88a3d' : '#4a4f57')}">週${esc(p.label)}</text>`;
     const q = pts[i];
-    if (!q) { dots += `<text x="${xs(i)}" y="${ys(50)}" text-anchor="middle" class="m" font-size="26" fill="#4a4f57">—</text>`; return; }
+    if (!q) {
+      if (i > lastReal) {
+        // 基金淨值還沒公布的日子：指數版已有數據，但不公開（鎖頭）
+        const lx = xs(i), ly = ys(50), G = '#a88a3d', tx = Math.min(lx, W - 72);
+        if (i === lastReal + 1 && lastReal >= 0) dots += `<line class="lk-line" x1="${pts[lastReal].x.toFixed(1)}" y1="${pts[lastReal].y.toFixed(1)}" x2="${lx}" y2="${ly}" stroke="${G}" stroke-opacity="0.6" stroke-width="3" stroke-dasharray="6 8"/>`;
+        dots += `<g class="lk" data-x="${lx}" data-y="${ly}">
+          <circle class="lk-glow" cx="${lx}" cy="${ly}" r="46" fill="${G}" fill-opacity="0.12"/>
+          <circle cx="${lx}" cy="${ly}" r="32" fill="${bg}" stroke="${G}" stroke-width="3" stroke-dasharray="7 5"/>
+          <path d="M${lx - 8} ${ly - 3} v-6 a8 8 0 0 1 16 0 v6" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round"/>
+          <rect x="${lx - 13}" y="${ly - 4}" width="26" height="19" rx="4" fill="${G}"/>
+          <circle cx="${lx}" cy="${ly + 4}" r="3" fill="${bg}"/>
+          <text x="${tx}" y="${ly - 50}" text-anchor="middle" class="t" font-weight="700" font-size="22" fill="${G}">指數版已更新</text>
+          <text x="${tx}" y="${ly + 60}" text-anchor="middle" class="t" font-size="19" fill="#8a8f98">暫不公開</text></g>`;
+      } else {
+        dots += `<text x="${xs(i)}" y="${ys(50)}" text-anchor="middle" class="t" font-size="24" fill="#4a4f57">休市</text>`;
+      }
+      return;
+    }
     dots += `<g class="wd" data-i="${i}" data-x="${q.x.toFixed(1)}" data-y="${q.y.toFixed(1)}">
       <circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="16" fill="${q.lv.color}" stroke="${bg}" stroke-width="5"/>
       <text x="${q.x.toFixed(1)}" y="${(q.y - 30).toFixed(1)}" text-anchor="middle" class="m" font-weight="800" font-size="30" fill="${q.lv.color}">${f1(q.v)}</text></g>`;
@@ -255,6 +273,8 @@ export function renderWeeklyHtml(d, opts = {}) {
     <clipPath id="reveal"><rect id="rv" x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>
     ${grid}<g clip-path="url(#reveal)"><path d="${area}" fill="url(#ag)"/><path id="wl" d="${path}" fill="none" stroke="${c}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/></g>
     ${dots}${xl}</svg>`;
+
+  const locked = days.some((p, i) => p.mri == null && i > lastReal);
 
   // ---- 六大資產本週漲跌（橫條） ----
   const rs = (d.assets || []).map(a => (typeof a.r5 === 'number' ? a.r5 : 0));
@@ -326,7 +346,7 @@ svg .m{font-family:'JetBrains Mono',monospace} svg .t{font-family:'Noto Sans TC'
   </div>
   <div class="foot" id="s-foot">
     <div>明哲MOMO｜MOMO雙贏策略<br>數據至 ${esc(d.dataDate)}</div>
-    <div style="text-align:right">點的顏色＝當天燈號・虛線＝上週平均<br>市場觀察，非投資建議</div>
+    <div style="text-align:right">${locked ? '鎖頭＝指數版已更新・' : ''}點的顏色＝當天燈號<br>市場觀察，非投資建議</div>
   </div>
 </div>${opts.anim ? weeklyAnim(d) : ''}</body></html>`;
   return html;
@@ -351,6 +371,10 @@ function weeklyAnim(d) {
     const p=eo(seg(t,0.5,2.3)); rv.setAttribute('width',(W*p).toFixed(1));
     dots.forEach(o=>{const st=0.5+1.8*(o.x/W)-0.1; const q=seg(t,st,st+0.4); const s=q<=0?0:back(q);
       o.g.setAttribute('transform','translate('+o.x+' '+o.y+') scale('+s.toFixed(3)+') translate('+(-o.x)+' '+(-o.y)+')');});
+    $$('.lk').forEach(g=>{const x=+g.dataset.x,y=+g.dataset.y,q=seg(t,2.2,2.7),s=q<=0?0:back(q);
+      g.setAttribute('transform','translate('+x+' '+y+') scale('+s.toFixed(3)+') translate('+(-x)+' '+(-y)+')');
+      const gl=g.querySelector('.lk-glow'); const pul=t>2.7?0.5+0.5*Math.sin((t-2.7)*Math.PI*1.4):0; gl.setAttribute('r',(42+pul*10).toFixed(1)); gl.setAttribute('fill-opacity',(0.08+pul*0.14).toFixed(3));});
+    $$('.lk-line').forEach(l=>{l.style.opacity=seg(t,2.0,2.4);});
     fade('#s-tiles',2.2,2.8,t);
     tv.forEach(o=>{o.e.textContent=(o.n*eo(seg(t,2.2,3.2))).toFixed(1);});
     fade('#s-bars',2.9,3.4,t);
