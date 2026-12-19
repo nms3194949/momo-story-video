@@ -228,7 +228,8 @@ export function renderWeeklyHtml(d, opts = {}) {
   const days = (d.days || []).slice(0, 5);
   const xs = (i) => L + (W - L - R) * (i / 4);
   const ys = (v) => T + (H - T - B) * (1 - v / 100);
-  const pts = days.map((p, i) => p.mri == null ? null : { x: xs(i), y: ys(p.mri), v: p.mri, lv: LEVELS[p.level] || LEVELS.mid });
+  // p.idx＝基金淨值還沒公布、改用指數版數據公開的日子（週日版）：不畫進主線，另外用金框標示
+  const pts = days.map((p, i) => (p.mri == null || p.idx) ? null : { x: xs(i), y: ys(p.mri), v: p.mri, lv: LEVELS[p.level] || LEVELS.mid });
   const real = pts.filter(Boolean);
   const lastReal = pts.reduce((a, p, i) => (p ? i : a), -1);
   const path = real.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
@@ -240,12 +241,23 @@ export function renderWeeklyHtml(d, opts = {}) {
   }
   if (d.prevAvg != null) {
     grid += `<line x1="${L}" x2="${W - R}" y1="${ys(d.prevAvg)}" y2="${ys(d.prevAvg)}" stroke="#a3a8b0" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="8 8"/>
-      <text x="${W - R}" y="${ys(d.prevAvg) - 10}" text-anchor="end" class="t" font-size="20" fill="#a3a8b0">上週平均 ${f1(d.prevAvg)}</text>`;
+      <text x="${L + 24}" y="${ys(d.prevAvg) + 30}" text-anchor="start" class="t" font-size="20" fill="#a3a8b0">上週平均 ${f1(d.prevAvg)}</text>`;
   }
   let dots = '', xl = '';
   days.forEach((p, i) => {
-    xl += `<text x="${xs(i)}" y="${H - 22}" text-anchor="middle" class="t" font-size="26" font-weight="700" fill="${p.mri != null ? '#f2efe8' : (i > lastReal ? '#a88a3d' : '#4a4f57')}">週${esc(p.label)}</text>`;
+    xl += `<text x="${xs(i)}" y="${H - 22}" text-anchor="middle" class="t" font-size="26" font-weight="700" fill="${p.idx ? '#a88a3d' : p.mri != null ? '#f2efe8' : (i > lastReal ? '#a88a3d' : '#4a4f57')}">週${esc(p.label)}</text>`;
     const q = pts[i];
+    if (p.idx && p.mri != null) {
+      // 指數版公開：金框圓點＋數值＋「指數版」標籤（沿用鎖頭的彈出與光暈動畫）
+      const lx = xs(i), ly = ys(p.mri), G = '#a88a3d', ilv = LEVELS[p.level] || LEVELS.mid, tx = Math.min(lx, W - 72);
+      if (i === lastReal + 1 && lastReal >= 0) dots += `<line class="lk-line" x1="${pts[lastReal].x.toFixed(1)}" y1="${pts[lastReal].y.toFixed(1)}" x2="${lx}" y2="${ly.toFixed(1)}" stroke="${G}" stroke-opacity="0.8" stroke-width="4" stroke-dasharray="6 8"/>`;
+      dots += `<g class="lk" data-x="${lx}" data-y="${ly.toFixed(1)}">
+          <circle class="lk-glow" cx="${lx}" cy="${ly.toFixed(1)}" r="46" fill="${G}" fill-opacity="0.12"/>
+          <circle cx="${lx}" cy="${ly.toFixed(1)}" r="20" fill="${ilv.color}" stroke="${G}" stroke-width="5"/>
+          <text x="${tx}" y="${(ly - 34).toFixed(1)}" text-anchor="middle" class="m" font-weight="800" font-size="30" fill="${G}">${f1(p.mri)}</text>
+          <text x="${tx}" y="${(ly + 52).toFixed(1)}" text-anchor="middle" class="t" font-weight="700" font-size="20" fill="${G}">指數版</text></g>`;
+      return;
+    }
     if (!q) {
       if (i > lastReal) {
         // 基金淨值還沒公布的日子：指數版已有數據，但不公開（鎖頭）
@@ -275,6 +287,7 @@ export function renderWeeklyHtml(d, opts = {}) {
     ${dots}${xl}</svg>`;
 
   const locked = days.some((p, i) => p.mri == null && i > lastReal);
+  const unlocked = days.some(p => p.idx && p.mri != null);
 
   // ---- 六大資產本週漲跌（橫條） ----
   const rs = (d.assets || []).map(a => (typeof a.r5 === 'number' ? a.r5 : 0));
@@ -346,7 +359,7 @@ svg .m{font-family:'JetBrains Mono',monospace} svg .t{font-family:'Noto Sans TC'
   </div>
   <div class="foot" id="s-foot">
     <div>明哲MOMO｜MOMO雙贏策略<br>數據至 ${esc(d.dataDate)}</div>
-    <div style="text-align:right">${locked ? '鎖頭＝指數版已更新・' : ''}點的顏色＝當天燈號<br>市場觀察，非投資建議</div>
+    <div style="text-align:right">${locked ? '鎖頭＝指數版已更新・' : ''}${unlocked ? '金框＝指數版（基金淨值未公布）<br>' : ''}點的顏色＝當天燈號<br>市場觀察，非投資建議</div>
   </div>
 </div>${opts.anim ? weeklyAnim(d) : ''}</body></html>`;
   return html;
@@ -401,4 +414,17 @@ export const SAMPLE_WEEKLY = {
   avg: 69.7, prevAvg: 17.3, max: { mri: 83.8, label: '週四・高度共振' }, min: { mri: 63.4, label: '週二・共振升高' },
   level: 'high', label: '高度共振', note: '共振比上週大幅升溫，週四高點 83.8。',
   assets: SAMPLE.assets
+};
+
+export const SAMPLE_WEEKLY_REVEAL = {
+  ...SAMPLE_WEEKLY, postDate: '2026-12-20', weekday: 'SUN', reveal: true, dataDate: '2026-12-17', range: '12/14–12/18',
+  days: [
+    { label: '一', date: '2026-12-14', mri: 90.1, level: 'high' },
+    { label: '二', date: '2026-12-15', mri: 93.8, level: 'high' },
+    { label: '三', date: '2026-12-16', mri: 94.9, level: 'high' },
+    { label: '四', date: '2026-12-17', mri: 75.2, level: 'elevated' },
+    { label: '五', date: '2026-12-18', mri: 59.4, level: 'mid', idx: true }
+  ],
+  avg: 88.5, prevAvg: 74.2, max: { mri: 94.9, label: '週三・高度共振' }, min: { mri: 75.2, label: '週四・共振升高' },
+  level: 'elevated', label: '共振升高', note: '週五指數版 59.4，共振降溫到一般波動。'
 };
